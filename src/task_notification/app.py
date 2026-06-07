@@ -1,3 +1,5 @@
+import asyncio
+from aiogram import Bot, Dispatcher
 from contextlib import asynccontextmanager
 
 from dishka.integrations.fastapi import setup_dishka as setup_dishka_fastapi
@@ -9,10 +11,14 @@ from starlette.middleware.cors import CORSMiddleware
 from task_notification.api.health_check.health_check_router import health_check_router
 from task_notification.api.metrics import metrics_router
 from task_notification.api.notifications import notifications_router
+from task_notification.infrastructure.telegram_bot.handlers import telegram_router
 from task_notification.api.rabbit_subscriber import router as rabbit_subscriber
 from task_notification.core.config import settings
 from task_notification.core.providers.setup import container
 from task_notification.domain.metrics.registry_metrics import setup_metrics
+from task_notification.core.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
@@ -60,6 +66,26 @@ def create_app() -> FastAPI:
     setup_dishka_fastapi(container, app)
 
     return app
+
+
+async def create_telegram_bot(bot: Bot):
+    """Создание и запуск Telegram бота."""
+    dp = Dispatcher()
+
+    setup_dishka_fastapi(container, dp)
+
+    # Подключаем роутер с обработчиками
+    dp.include_router(telegram_router)
+
+    logger.info("Starting Telegram bot polling...")
+    try:
+        await dp.start_polling(bot)
+    except Exception as e:
+        logger.error(f"Telegram bot error: {e}")
+        raise
+    finally:
+        # Закрываем соединение с ботом при остановке
+        await bot.session.close()
 
 
 app = create_app()
