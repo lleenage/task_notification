@@ -6,8 +6,9 @@ from typing import Optional
 from task_notification.core.exceptions.notifications import NotificationSendError
 from task_notification.core.logger import get_logger, log
 from task_notification.infrastructure.email.email_service import EmailService
+from task_notification.infrastructure.telegram_bot.telegram_notification_service import TelegramNotificationService
 from task_notification.infrastructure.postgres.database import Database
-from task_notification.infrastructure.postgres.repository import NotificationRepository
+from task_notification.infrastructure.postgres.repository import NotificationRepository, UserTelegramRepository
 from task_notification.schemas.notification import NotificationSchema, NotificationStatus
 
 logger = get_logger(__name__)
@@ -20,11 +21,15 @@ class SendPendingNotificationsUseCase:
         self,
         database: Database,
         repository: NotificationRepository,
+        user_repository: UserTelegramRepository,
         email_service: EmailService,
+        telegram_service: TelegramNotificationService,
     ):
         self._database = database
         self._repository = repository
+        self._user_repository = user_repository
         self._email_service = email_service
+        self._telegram_service = telegram_service
 
     @log(logger)
     async def execute(self) -> dict:
@@ -35,6 +40,11 @@ class SendPendingNotificationsUseCase:
         if not pending:
             logger.info("No pending notifications to send")
             return {"sent": 0, "failed": 0}
+        
+        emails = [n.recipient for n in pending]
+        async with self._database.session() as session:
+            users = await self._user_repository.get_users_by_emails(session, emails)
+            self.email_to_telegram = {user.email: user.telegram_id for user in users}
 
         logger.info(f"Found {len(pending)} pending notifications")
 
@@ -88,13 +98,31 @@ class SendPendingNotificationsUseCase:
         task_priority = message_data.get("priority")
         task_id = notification.task_id or 0
 
-        await self._email_service.send_task_notification(
-            recipient=notification.recipient,
-            task_id=task_id,
-            task_title=task_title,
-            task_description=task_description,
-            event_type=event_type,
-            task_status=task_status,
-            task_priority=task_priority,
-        )
+        notification_channel = notification.notification_channel
+
+        if notification_channel in ["email", "both"]:
+            await self._email_service.send_task_notification(
+                recipient=notification.recipient,
+                task_id=task_id,
+                task_title=task_title,
+                task_description=task_description,
+                event_type=event_type,
+                task_status=task_status,
+                task_priority=task_priority,
+            )
+        if notification_channel in ["telegram", "both"]:
+            async with self._database.session() as session:
+                email = notification.recipient
+                telegram_id = self.email_to_telegram.get(email)
+
+
+            await self._telegram_service.send_notification(
+                telegram_id=telegram_id,
+                task_title=task_title,
+                task_description=task_description,
+                event_type=event_type,
+                task_status=task_status,
+                task_priority=task_priority,
+                task_id=task_id,
+                )
 
