@@ -51,7 +51,7 @@ class TelegramNotificationService:
         self,
         task_title: str,
         task_description: str,
-        event_type: NotificationType,
+        event_type: str | NotificationType,
         task_status: Optional[str],
         task_priority: Optional[str],
         task_id: int
@@ -64,7 +64,19 @@ class TelegramNotificationService:
             NotificationType.TASK_STATUS_CHANGED: "🔄 Статус задачи изменён",
             NotificationType.TASK_DELETED: "🗑️ Задача удалена",
         }
-        label = event_labels.get(event_type, f"Задача {event_type.value.replace('_', ' ').title()}")
+
+        event_key = str(event_type).lower()
+
+        try:
+            enum_value = NotificationType(event_key)
+            label = event_labels.get(enum_value)
+        except ValueError:
+            # Если такой тип неизвестен, генерируем на лету
+            clean_name = event_key.replace("_", " ").title()
+            label = f"Задача: {clean_name}"
+
+        if not label:
+            label = f"Событие: {event_key}"
 
         status_emoji = {
             "todo": "🟡",
