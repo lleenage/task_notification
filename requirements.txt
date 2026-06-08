@@ -16,3 +16,4 @@ tenacity==8.2.3
 aiosmtplib==3.0.2
 aiogram==3.13.1
 email-validator==2.1.0
+dishka[aiogram]==1.3.0

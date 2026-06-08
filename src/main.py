@@ -10,10 +10,7 @@ from task_notification.core.providers.setup import container
 setup_logging()
 logger = get_logger(__name__)
 
-app = create_app()
-
-
-async def run_server():
+async def run_server(app):
     """Запуск FastAPI сервера через Uvicorn."""
     logger.info("Starting FastAPI server...")
 
@@ -27,26 +24,45 @@ async def run_server():
 
 async def main():
     logger.info("Starting Task Notification Service...")
-    bot = await container.get(Bot)
-
-    server_task = asyncio.create_task(run_server())
-    bot_task = asyncio.create_task(create_telegram_bot(bot))
-
     try:
-        # Ждём завершения любой из задач (если одна упала)
-        await asyncio.wait(
+        app = create_app()
+        logger.info("✅ App created successfully.")
+
+        logger.info("🤖 Resolving Bot instance from DI container...")
+        bot = await container.get(Bot)
+        logger.info(f"✅ Bot instance ready: {await bot.get_me()}")
+
+        server_task = asyncio.create_task(run_server(app))
+
+        bot_task = asyncio.create_task(create_telegram_bot(bot))
+
+        logger.info("⏳ Services are running. Waiting for termination signal...")
+
+        done, pending = await asyncio.wait(
             [server_task, bot_task],
-            return_when=asyncio.FIRST_COMPLETED
+            return_when=asyncio.FIRST_EXCEPTION
         )
+
+        # Если какая-то задача упала с ошибкой, логируем её и поднимаем выше
+        for task in done:
+            exc = task.exception()
+            if exc:
+                logger.critical(f"💥 One of the services crashed: {exc}", exc_info=True)
+                # Принудительно останавливаем вторую задачу
+                for p in pending:
+                    p.cancel()
+                raise exc
+            
+    except KeyboardInterrupt:
+        logger.info("🛑 Shutdown requested by user.")
     except Exception as e:
-        logger.error(f"Critical error in main loop: {e}")
+        logger.critical(f"💥 Critical error in main loop: {e}", exc_info=True)
         raise
     finally:
-        # Принудительно останавливаем обе задачи при завершении
+        logger.info("🧹 Cleaning up resources...")
         server_task.cancel()
         bot_task.cancel()
         await asyncio.gather(server_task, bot_task, return_exceptions=True)
-
 
 if __name__ == "__main__":
     asyncio.run(main())

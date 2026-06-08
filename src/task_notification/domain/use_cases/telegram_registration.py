@@ -2,9 +2,8 @@ from typing import Optional
 from dishka import FromDishka
 
 from task_notification.infrastructure.postgres.database import Database
-from task_notification.infrastructure.postgres.models import UserTelegram
 from task_notification.infrastructure.postgres.repository import UserTelegramRepository
-from task_notification.schemas.user_telegram import CreateUserTelegram, UserTelegramSchema
+from task_notification.schemas.user_telegram import CreateUserTelegram
 from task_notification.core.logger import get_logger, log
 
 logger = get_logger(__name__)
@@ -15,8 +14,8 @@ class TelegramRegistrationUseCase:
 
     def __init__(
             self,
-            database: FromDishka[Database],
-            repository: FromDishka[UserTelegramRepository]
+            database: Database,
+            repository: UserTelegramRepository
     ):
         self._database = database
         self._repository = repository

@@ -50,6 +50,26 @@ class UserTelegramRepository:
         return UserTelegramSchema.model_validate(result) if result else None
         
     @log(logger)
+    async def get_users_by_emails(
+        self,
+        session: AsyncSession,
+        emails: list[str]
+    ) -> list[UserTelegramSchema]:
+        """Получить пользователей по списку email."""
+        if not emails:
+            return []
+
+        # Используем IN для выборки сразу всех нужных записей
+        query = select(self._user_telegram_collection).where(
+            self._user_telegram_collection.email.in_(emails)
+        )
+        
+        result = await session.execute(query)
+        users = result.scalars().all()
+        
+        return [UserTelegramSchema.model_validate(u) for u in users]
+    
+    @log(logger)
     async def get_by_telegram_id(
         self,
         session: AsyncSession,

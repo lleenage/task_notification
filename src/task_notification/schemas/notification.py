@@ -33,7 +33,7 @@ class BaseNotification(BaseModel):
     notification_type: NotificationType
     title: str
     message: str
-    notification_channel: Optional[str]
+    notification_channel: Optional[str] = "both"
 
 
 class CreateNotification(BaseNotification):

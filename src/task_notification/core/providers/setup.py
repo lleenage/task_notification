@@ -16,7 +16,6 @@ from task_notification.infrastructure.email.email_service import EmailService
 from task_notification.infrastructure.telegram_bot.telegram_notification_service import TelegramNotificationService
 from task_notification.infrastructure.postgres.database import Database
 from task_notification.infrastructure.postgres.repository import NotificationRepository, UserTelegramRepository
-from task_notification.infrastructure.rabbitmq.rabbit_broker import create_rabbit_broker
 
 
 # Config container для RabbitMQ
@@ -27,18 +26,11 @@ class InfrastructureProvider(Provider):
     scope = Scope.APP
 
     @provide
-    async def get_rabbit_broker(self) -> RabbitBroker:
-        broker = create_rabbit_broker()
-        await broker.start()  # Инициализация при создании контейнера
-        return broker
-    
-    @provide
     def get_database(self) -> Database:
         return Database(settings.postgres_url)
 
     @provide
     def get_telegram_bot(self) -> Bot:
-        """Предоставление экземпляра Telegram бота."""
         return Bot(token=settings.BOT_TOKEN)
 
 class RepositoryProvider(Provider):
@@ -69,7 +61,7 @@ class UseCaseProvider(Provider):
     scope = Scope.REQUEST
 
     @provide
-    def get_telegram_registration_use_case(
+    def get_telegram_registration(
         self,
         database: Database,
         repository: UserTelegramRepository,
@@ -138,5 +130,6 @@ container = make_async_container(
     RepositoryProvider(),
     ServiceProvider(),
     UseCaseProvider(),
+    # AiogramProvider(),
     MetricsProvider(),
 )
