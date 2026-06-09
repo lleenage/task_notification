@@ -130,6 +130,5 @@ container = make_async_container(
     RepositoryProvider(),
     ServiceProvider(),
     UseCaseProvider(),
-    # AiogramProvider(),
     MetricsProvider(),
 )
