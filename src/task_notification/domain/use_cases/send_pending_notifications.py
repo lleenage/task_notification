@@ -6,8 +6,9 @@ from typing import Optional
 from task_notification.core.exceptions.notifications import NotificationSendError
 from task_notification.core.logger import get_logger, log
 from task_notification.infrastructure.email.email_service import EmailService
+from task_notification.infrastructure.telegram_bot.telegram_notification_service import TelegramNotificationService
 from task_notification.infrastructure.postgres.database import Database
-from task_notification.infrastructure.postgres.repository import NotificationRepository
+from task_notification.infrastructure.postgres.repository import NotificationRepository, UserTelegramRepository
 from task_notification.schemas.notification import NotificationSchema, NotificationStatus
 
 logger = get_logger(__name__)
@@ -20,11 +21,15 @@ class SendPendingNotificationsUseCase:
         self,
         database: Database,
         repository: NotificationRepository,
+        user_repository: UserTelegramRepository,
         email_service: EmailService,
+        telegram_service: TelegramNotificationService,
     ):
         self._database = database
         self._repository = repository
+        self._user_repository = user_repository
         self._email_service = email_service
+        self._telegram_service = telegram_service
 
     @log(logger)
     async def execute(self) -> dict:
@@ -35,6 +40,11 @@ class SendPendingNotificationsUseCase:
         if not pending:
             logger.info("No pending notifications to send")
             return {"sent": 0, "failed": 0}
+        
+        emails = [n.recipient for n in pending]
+        async with self._database.session() as session:
+            users = await self._user_repository.get_users_by_emails(session, emails)
+            self.email_to_telegram = {user.email: user.telegram_id for user in users}
 
         logger.info(f"Found {len(pending)} pending notifications")
 
@@ -81,20 +91,43 @@ class SendPendingNotificationsUseCase:
         except json.JSONDecodeError:
             message_data = {}
 
+        email = notification.recipient
         task_title = message_data.get("task_title", "Unknown Task")
         task_description = message_data.get("task_description", "No description provided")
         event_type = message_data.get("event_type", notification.notification_type)
         task_status = message_data.get("status")
         task_priority = message_data.get("priority")
         task_id = notification.task_id or 0
+        notification_channel = notification.notification_channel
 
-        await self._email_service.send_task_notification(
-            recipient=notification.recipient,
-            task_id=task_id,
-            task_title=task_title,
-            task_description=task_description,
-            event_type=event_type,
-            task_status=task_status,
-            task_priority=task_priority,
-        )
+        telegram_id = self.email_to_telegram.get(email)
 
+        if notification_channel in ["email", "both"]:
+            try:
+                await self._email_service.send_task_notification(
+                    recipient=email,
+                    task_id=task_id,
+                    task_title=task_title,
+                    task_description=task_description,
+                    event_type=event_type,
+                    task_status=task_status,
+                    task_priority=task_priority,
+                )
+            except Exception as e:
+                # Если почта не ушла, не прерываем весь процесс, логируем и идем дальше
+                logger.warning(f"Failed to send email to {email}: {e}")
+
+        if notification_channel in ["telegram", "both"] and telegram_id is not None:
+            try:
+                await self._telegram_service.send_notification(
+                    telegram_id=telegram_id,
+                    task_title=task_title,
+                    task_description=task_description,
+                    event_type=event_type,
+                    task_status=task_status,
+                    task_priority=task_priority,
+                    task_id=task_id,
+                )
+                logger.info(f"Telegram notification sent to {telegram_id}")
+            except Exception as e:
+                logger.error(f"Failed to send TG notification to {telegram_id}: {e}")

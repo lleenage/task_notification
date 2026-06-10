@@ -33,6 +33,7 @@ class BaseNotification(BaseModel):
     notification_type: NotificationType
     title: str
     message: str
+    notification_channel: Optional[str] = "both"
 
 
 class CreateNotification(BaseNotification):
@@ -77,7 +78,7 @@ class TaskNotificationMessage(BaseModel):
     event_type: str
     task_title: str
     task_description: Optional[str] = None
-    assignee: Optional[str] = None
+    assignees: Optional[list] = []
     status: str
     priority: str
     created_by: str

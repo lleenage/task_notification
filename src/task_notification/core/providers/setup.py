@@ -1,5 +1,6 @@
+from aiogram import Bot
 from typing import AsyncIterator
-
+from faststream.rabbit import RabbitBroker
 from dishka import Provider, Scope, make_async_container, make_container, provide
 
 from task_notification.core.config import settings
@@ -10,9 +11,11 @@ from task_notification.domain.use_cases.get_notification_by_id import GetNotific
 from task_notification.domain.use_cases.get_notifications import GetNotificationsUseCase
 from task_notification.domain.use_cases.send_pending_notifications import SendPendingNotificationsUseCase
 from task_notification.domain.use_cases.update_notification_status import UpdateNotificationStatusUseCase
+from task_notification.domain.use_cases.telegram_registration import TelegramRegistrationUseCase
 from task_notification.infrastructure.email.email_service import EmailService
+from task_notification.infrastructure.telegram_bot.telegram_notification_service import TelegramNotificationService
 from task_notification.infrastructure.postgres.database import Database
-from task_notification.infrastructure.postgres.repository import NotificationRepository
+from task_notification.infrastructure.postgres.repository import NotificationRepository, UserTelegramRepository
 
 
 # Config container для RabbitMQ
@@ -26,10 +29,17 @@ class InfrastructureProvider(Provider):
     def get_database(self) -> Database:
         return Database(settings.postgres_url)
 
+    @provide
+    def get_telegram_bot(self) -> Bot:
+        return Bot(token=settings.BOT_TOKEN)
 
 class RepositoryProvider(Provider):
     scope = Scope.REQUEST
 
+    @provide
+    def get_user_telegram_repository(self) -> UserTelegramRepository:
+        return UserTelegramRepository()
+    
     @provide
     def get_notification_repository(self) -> NotificationRepository:
         return NotificationRepository()
@@ -41,10 +51,22 @@ class ServiceProvider(Provider):
     @provide
     def get_email_service(self) -> EmailService:
         return EmailService()
+    
+    @provide
+    def get_telegram_service(self, bot: Bot) -> TelegramNotificationService:
+        return TelegramNotificationService(bot)
 
 
 class UseCaseProvider(Provider):
     scope = Scope.REQUEST
+
+    @provide
+    def get_telegram_registration(
+        self,
+        database: Database,
+        repository: UserTelegramRepository,
+    ) -> TelegramRegistrationUseCase:
+        return TelegramRegistrationUseCase(database, repository)
 
     @provide
     def get_create_notification(
@@ -78,14 +100,17 @@ class UseCaseProvider(Provider):
     ) -> GetNotificationsUseCase:
         return GetNotificationsUseCase(database, repository)
 
+
     @provide
     def get_send_pending_notifications(
         self,
         database: Database,
         repository: NotificationRepository,
+        user_repository: UserTelegramRepository,
         email_service: EmailService,
+        telegram_service: TelegramNotificationService,
     ) -> SendPendingNotificationsUseCase:
-        return SendPendingNotificationsUseCase(database, repository, email_service)
+        return SendPendingNotificationsUseCase(database, repository, user_repository, email_service, telegram_service)
 
 
 class MetricsProvider(Provider):

@@ -32,7 +32,7 @@ class CreateNotificationUseCase:
         """Создать уведомление из события задачи."""
         notification = CreateNotification(
             task_id=message.task_id,
-            recipient=message.assignee or "unknown",
+            recipient=message.assignees[0] or "unknown",
             notification_type=NotificationType.TASK_CREATED,
             title=f"Task event: {message.event_type}",
             message=message.model_dump_json(),

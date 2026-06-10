@@ -6,16 +6,81 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from task_notification.core.exceptions.notifications import NotificationNotFoundException
 from task_notification.core.logger import get_logger, log
-from task_notification.infrastructure.postgres.models import Notification
+from task_notification.infrastructure.postgres.models import Notification, UserTelegram
 from task_notification.schemas.notification import (
     CreateNotification,
     NotificationFilters,
     NotificationSchema,
     NotificationStatus,
 )
+from task_notification.schemas.user_telegram import (
+    CreateUserTelegram,
+    UserTelegramSchema,
+)
 
 logger = get_logger(__name__)
 
+
+class UserTelegramRepository:
+
+    _user_telegram_collection: Type[UserTelegram] = UserTelegram
+
+    @log(logger)
+    async def create(
+        self,
+        session: AsyncSession,
+        user_telegram: CreateUserTelegram
+    ) -> UserTelegramSchema:
+        values = user_telegram.model_dump()
+        query = insert(self._user_telegram_collection).values(values).returning(self._user_telegram_collection)
+        result = await session.scalar(query)
+        await session.commit()
+        return UserTelegramSchema.model_validate(result)
+
+    @log(logger)
+    async def get_by_email(
+        self,
+        session: AsyncSession,
+        email: str,
+    ) -> UserTelegramSchema | None:
+        db_user = await session.execute(
+            select(self._user_telegram_collection).where(self._user_telegram_collection.email == email)
+        )
+        result = db_user.scalar_one_or_none()
+        return UserTelegramSchema.model_validate(result) if result else None
+        
+    @log(logger)
+    async def get_users_by_emails(
+        self,
+        session: AsyncSession,
+        emails: list[str]
+    ) -> list[UserTelegramSchema]:
+        """Получить пользователей по списку email."""
+        if not emails:
+            return []
+
+        # Используем IN для выборки сразу всех нужных записей
+        query = select(self._user_telegram_collection).where(
+            self._user_telegram_collection.email.in_(emails)
+        )
+        
+        result = await session.execute(query)
+        users = result.scalars().all()
+        
+        return [UserTelegramSchema.model_validate(u) for u in users]
+    
+    @log(logger)
+    async def get_by_telegram_id(
+        self,
+        session: AsyncSession,
+        telegram_id: int,
+    ) -> UserTelegramSchema | None:
+        db_user = await session.execute(
+            select(self._user_telegram_collection).where(self._user_telegram_collection.telegram_id == telegram_id)
+        )
+        result = db_user.scalar_one_or_none()
+        return UserTelegramSchema.model_validate(result) if result else None
+    
 
 class NotificationRepository:
     """Репозиторий для работы с уведомлениями."""
