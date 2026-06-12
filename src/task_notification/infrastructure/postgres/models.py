@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, func, BigInteger
 from sqlalchemy.orm import Mapped, mapped_column
 
 from task_notification.infrastructure.postgres.base import Base
@@ -8,6 +8,7 @@ from task_notification.infrastructure.postgres.base import Base
 
 class Notification(Base):
     __tablename__ = "notifications"
+    __table_args__ = {"schema": "task_notification"}
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     task_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
@@ -30,3 +31,16 @@ class Notification(Base):
         server_default=func.timezone("UTC", func.current_timestamp()),
     )
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    notification_channel: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+class UserTelegram(Base):
+    __tablename__ = "user_telegram"
+    __table_args__ = {"schema": "task_notification"}
+
+    email: Mapped[str] = mapped_column(String(255), primary_key=True)
+    telegram_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    telegram_username: Mapped[str] = mapped_column(String(255))
+    registered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=False),
+        server_default=func.timezone("UTC", func.current_timestamp()),
+    )
